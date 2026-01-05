@@ -96,7 +96,7 @@ export const recentOrders: Order[] = [
     userName: "Retail Partner - Prayagraj",
     date: "2025-12-31",
     amount: 12850,
-    status: "processing",
+    status: "paid",
     paymentStatus: "paid",
     courierTrackingId: "BLR334544"
   },

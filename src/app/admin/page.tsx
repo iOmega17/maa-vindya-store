@@ -2,85 +2,190 @@
 
 import { lowStockAlerts, products, recentOrders, salesMetrics } from "@/lib/data/products";
 import { LowStockAlert, Order, OrderStatus, Product } from "@/lib/types";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
-const statusFilters: OrderStatus[] = ["pending", "processing", "shipped", "delivered", "cancelled"];
-
-const generateId = () => {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return crypto.randomUUID();
-  }
-  return Math.random().toString(36).slice(2, 10);
-};
+const statusFilters: OrderStatus[] = ["pending", "paid", "shipped", "delivered", "cancelled"];
 
 export default function AdminPage() {
   const [inventory, setInventory] = useState<Product[]>(products);
   const [orders, setOrders] = useState<Order[]>(recentOrders);
   const [filter, setFilter] = useState<OrderStatus | "all">("all");
-  const [productImages, setProductImages] = useState<Record<string, string[]>>({});
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(true);
   const [draftProduct, setDraftProduct] = useState({
     name: "",
     category: "atta" as Product["category"],
     price: "",
   });
+  const [ordersError, setOrdersError] = useState<string | null>(null);
+  const [isLoadingOrders, setIsLoadingOrders] = useState(false);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [isSavingProduct, setIsSavingProduct] = useState(false);
+  const [productSaveMessage, setProductSaveMessage] = useState<string | null>(null);
 
   const filteredOrders = useMemo(() => {
     if (filter === "all") return orders;
     return orders.filter((order) => order.status === filter);
   }, [orders, filter]);
 
-  const handleInventorySubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const fileToDataUrl = (file: File) =>
+    new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
+
+  const handleInventorySubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!draftProduct.name || !draftProduct.price) return;
-    const price = Number(draftProduct.price);
-    setInventory((prev) => [
-      ...prev,
-      {
-        id: generateId(),
-        name: draftProduct.name,
-        category: draftProduct.category,
-        shortDescription: "Admin added item",
-        longDescription: "Editable inside ERP",
-        heroCopy: "",
-        badges: [],
-        featured: false,
-        images: productImages[draftProduct.name] ?? [],
-        nutritionalFacts: [],
-        variants: [
-          {
-            id: `${draftProduct.name}-std`,
-            label: "Standard Pack",
-            weight: 1,
-            unit: "kg",
-            price,
-            stockStatus: "in-stock",
-          },
-        ],
-        storageTips: "",
-      },
-    ]);
-    setDraftProduct({ name: "", category: "atta", price: "" });
+
+    if (!imageFile) {
+      setProductSaveMessage("Please upload at least one product image.");
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append("name", draftProduct.name);
+    formData.append("category", draftProduct.category);
+    formData.append("price", draftProduct.price);
+    formData.append("image", imageFile);
+
+    const fallbackPreview = imagePreview;
+    setIsSavingProduct(true);
+    setProductSaveMessage(null);
+
+    try {
+      const response = await fetch("/api/products", {
+        method: "POST",
+        body: formData,
+      });
+
+      const result = (await response.json()) as {
+        product?: { id: string; name: string; category: Product["category"]; price: number; imageDataUrl?: string };
+        message?: string;
+      };
+
+      if (!response.ok || !result.product) {
+        throw new Error(result.message ?? "Unable to save product.");
+      }
+
+      const product = result.product;
+      const storedImage = product.imageDataUrl ?? fallbackPreview ?? undefined;
+
+      setInventory((prev) => [
+        ...prev,
+        {
+          id: product.id,
+          name: product.name,
+          category: product.category,
+          shortDescription: "Admin added item",
+          longDescription: "Editable inside ERP",
+          heroCopy: "",
+          badges: [],
+          featured: false,
+          images: storedImage ? [storedImage] : [],
+          nutritionalFacts: [],
+          variants: [
+            {
+              id: `${product.id}-std`,
+              label: "Standard Pack",
+              weight: 1,
+              unit: "kg",
+              price: Number(product.price),
+              stockStatus: "in-stock",
+            },
+          ],
+          storageTips: "",
+        },
+      ]);
+
+      setDraftProduct({ name: "", category: "atta", price: "" });
+      setImageFile(null);
+      setImagePreview(null);
+      setProductSaveMessage("Product saved to Supabase.");
+    } catch (error) {
+      console.error("Product save failed", error);
+      setProductSaveMessage(error instanceof Error ? error.message : "Unable to save product.");
+    } finally {
+      setIsSavingProduct(false);
+    }
   };
 
-  const handleImageUpload = (productName: string, files: FileList | null) => {
-    if (!files) return;
-    const previews = Array.from(files).map((file) => URL.createObjectURL(file));
-    setProductImages((prev) => ({ ...prev, [productName]: previews }));
+  const handleImageUpload = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    try {
+      const file = files[0];
+      const preview = await fileToDataUrl(file);
+      setImageFile(file);
+      setImagePreview(preview);
+    } catch (error) {
+      console.error("Failed to read image", error);
+      setProductSaveMessage("Unable to read the selected image.");
+    }
+  };
+
+  const persistOrderUpdate = async (orderId: string, payload: Record<string, unknown>) => {
+    if (orderId.startsWith("ORD-")) return;
+    try {
+      const response = await fetch(`/api/orders/${orderId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!response.ok) {
+        throw new Error("Unable to sync order change");
+      }
+      setOrdersError(null);
+    } catch (error) {
+      console.error("Order sync failed", error);
+      setOrdersError("Supabase sync failed. Showing cached state.");
+    }
   };
 
   const updateOrderStatus = (orderId: string, status: OrderStatus) => {
     setOrders((prev) => prev.map((order) => (order.id === orderId ? { ...order, status } : order)));
+    void persistOrderUpdate(orderId, { status });
   };
 
   const updateTrackingId = (orderId: string, trackingId: string) => {
     setOrders((prev) => prev.map((order) => (order.id === orderId ? { ...order, courierTrackingId: trackingId } : order)));
+    if (!trackingId) return;
+    void persistOrderUpdate(orderId, { trackingNumber: trackingId });
   };
 
   const handleInvoice = (order: Order) => {
     window.print();
     alert(`Packing slip for ${order.id} queued for printer.`);
   };
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const loadOrders = async () => {
+      setIsLoadingOrders(true);
+      try {
+        const response = await fetch("/api/orders", { signal: controller.signal });
+        if (!response.ok) {
+          throw new Error("Failed to fetch orders");
+        }
+        const payload = (await response.json()) as { orders?: Order[] };
+        if (payload.orders && payload.orders.length > 0) {
+          setOrders(payload.orders);
+        }
+        setOrdersError(null);
+      } catch (error) {
+        if ((error as Error).name !== "AbortError") {
+          console.warn("Falling back to seed orders", error);
+          setOrdersError("Live orders unavailable. Showing seed data.");
+        }
+      } finally {
+        setIsLoadingOrders(false);
+      }
+    };
+
+    loadOrders();
+    return () => controller.abort();
+  }, []);
 
   return (
     <main className="bg-[#fff9ef] px-4 py-6 text-[#2d1608]">
@@ -143,14 +248,29 @@ export default function AdminPage() {
                 Upload pack shots
                 <input
                   type="file"
-                  multiple
-                  onChange={(event) => handleImageUpload(draftProduct.name || "New product", event.target.files)}
+                  accept="image/*"
+                  onChange={(event) => void handleImageUpload(event.target.files)}
                   className="mt-1 w-full rounded-2xl border border-dashed border-[#f2d6a2] bg-white p-2 text-xs"
                 />
               </label>
-              <button type="submit" className="rounded-full bg-[#8a3600] px-6 py-3 text-sm font-semibold text-white sm:col-span-2">
-                Add / Update product
+              {imagePreview && (
+                <div className="flex items-center gap-3 rounded-2xl border border-[#f2d6a2] bg-[#fffdf8] p-3 sm:col-span-2">
+                  <img src={imagePreview} alt="Product preview" className="h-16 w-16 rounded-xl object-cover" />
+                  <p className="text-xs text-[#7a5a36]">Preview stored before upload</p>
+                </div>
+              )}
+              <button
+                type="submit"
+                disabled={isSavingProduct}
+                className={`rounded-full px-6 py-3 text-sm font-semibold text-white sm:col-span-2 ${isSavingProduct ? "bg-[#c7a488]" : "bg-[#8a3600]"}`}
+              >
+                {isSavingProduct ? "Saving..." : "Add / Update product"}
               </button>
+              {productSaveMessage && (
+                <p className={`text-xs sm:col-span-2 ${productSaveMessage.includes("saved") ? "text-green-600" : "text-red-600"}`}>
+                  {productSaveMessage}
+                </p>
+              )}
             </form>
             <div className="mt-6">
               <p className="text-xs font-semibold uppercase tracking-widest text-[#c25400]">Live catalog snapshot</p>
@@ -202,6 +322,7 @@ export default function AdminPage() {
               ))}
             </div>
           </div>
+          {ordersError && <p className="mt-2 text-xs text-red-600">{ordersError}</p>}
           <div className="mt-4 overflow-x-auto text-sm">
             <table className="min-w-full">
               <thead>
@@ -214,6 +335,20 @@ export default function AdminPage() {
                 </tr>
               </thead>
               <tbody>
+                {isLoadingOrders && (
+                  <tr>
+                    <td colSpan={5} className="py-6 text-center text-xs text-[#7a5a36]">
+                      Fetching latest orders...
+                    </td>
+                  </tr>
+                )}
+                {!isLoadingOrders && filteredOrders.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="py-6 text-center text-xs text-[#7a5a36]">
+                      No orders match this filter.
+                    </td>
+                  </tr>
+                )}
                 {filteredOrders.map((order) => (
                   <tr key={order.id} className="border-t border-[#ffe0a3]">
                     <td className="py-3 font-semibold">{order.id}</td>

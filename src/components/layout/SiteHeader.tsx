@@ -1,83 +1,107 @@
 "use client";
 
 import Link from "next/link";
-import { Menu, ShoppingCart } from "lucide-react";
 import { useState } from "react";
+import { ChevronDown, MapPin, Menu, Search, ShoppingCart, UserRound } from "lucide-react";
 import { useCart } from "@/context/cart-context";
-import clsx from "clsx";
 
-const navItems = [
-  { label: "Products", href: "#catalog" },
-  { label: "Nutrition", href: "#nutrition" },
-  { label: "Process", href: "#process" },
+const navSections = [
+  { label: "Shop", href: "#catalog" },
+  { label: "Deals", href: "#deals-subscribe" },
   { label: "Stories", href: "#stories" },
+  { label: "Profile", href: "#auth" },
   { label: "Admin", href: "/admin" }
 ];
 
 export function SiteHeader() {
   const { totalQuantity, toggleDrawer } = useCart();
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[#f3c76a] bg-[#fff9ef]/95 shadow-sm backdrop-blur">
-      <div className="hidden border-b border-[#f4d287] bg-[#ffefcf] px-4 py-2 text-xs font-semibold text-[#8d4f15] sm:flex sm:items-center sm:justify-between">
-        <span>Trusted chakki-fresh staples since 1984 • Prayagraj</span>
-        <span>Customer care: +91-93055-12345</span>
-      </div>
-      <div className="relative mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-4">
-        <div className="flex items-center gap-3">
+    <header className="sticky top-0 z-50 backdrop-blur">
+      <div className="bg-[#fff6e5]/95 text-[#4b2b19] shadow-[0_10px_40px_rgba(75,43,25,0.12)]">
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-3 px-3 py-3 sm:gap-4">
           <button
-            className="sm:hidden"
-            aria-label="Toggle menu"
-            aria-expanded={isMenuOpen}
-            onClick={() => setIsMenuOpen((prev) => !prev)}
+            className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#f1d3a3] sm:hidden"
+            aria-label="Toggle navigation"
+            onClick={() => setMobileNavOpen((prev) => !prev)}
           >
-            <Menu className="h-6 w-6 text-[#8a3600]" />
+            <Menu className="h-5 w-5" />
           </button>
-          <Link href="/" className="font-serif text-xl font-bold tracking-wide text-[#8a3600]">
-            Maa Vindhyavasini
+          <Link href="/" className="text-xl font-semibold tracking-tight text-[#a95a1c] sm:text-2xl">
+            Sudha Harvest
           </Link>
-        </div>
-        <nav
-          className={clsx(
-            "sm:flex sm:flex-1 sm:items-center sm:justify-center sm:gap-6 sm:text-sm sm:font-semibold sm:text-[#8a3600]",
-            isMenuOpen
-              ? "absolute left-0 top-full z-30 flex w-full flex-col gap-3 rounded-b-3xl border-t border-[#f4d287] bg-[#fff9ef] px-4 py-4 text-[#8a3600] shadow-lg sm:static sm:flex-row sm:border-none sm:bg-transparent sm:px-0 sm:py-0 sm:shadow-none"
-              : "hidden sm:flex",
-          )}
-        >
-          {navItems.map((item) => (
-            <Link
-              key={item.label}
-              href={item.href}
-              className="rounded-full px-3 py-1 text-center hover:text-[#c2661f]"
-              onClick={() => setIsMenuOpen(false)}
-            >
-              {item.label}
-            </Link>
-          ))}
-        </nav>
-        <div className="flex items-center gap-3">
-          <Link
-            href="#catalog"
-            className="hidden rounded-full border border-[#8a3600] px-4 py-2 text-sm font-semibold text-[#8a3600] transition hover:bg-[#8a3600] hover:text-white sm:inline-flex"
-          >
-            Shop Staples
-          </Link>
+          <button className="hidden items-center gap-2 rounded-2xl border border-[#f1d3a3] px-3 py-2 text-left text-xs sm:flex">
+            <MapPin className="h-4 w-4 text-[#a95a1c]" />
+            <span className="leading-tight">
+              <span className="text-[#6f4a2c]">Delivering to</span>
+              <span className="block text-sm font-semibold text-[#4b2b19]">Prayagraj 211002</span>
+            </span>
+          </button>
+          <form className="flex-1 rounded-3xl border border-[#f1d3a3] bg-white text-sm text-[#4b2b19] shadow-sm">
+            <label className="flex items-center gap-2 px-4 py-2">
+              <span className="hidden items-center text-xs uppercase tracking-[0.4em] text-[#a87b4c] sm:flex">
+                All
+                <ChevronDown className="ml-1 h-3 w-3" />
+              </span>
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search staples, combos, stories"
+                className="flex-1 bg-transparent text-sm text-[#4b2b19] placeholder:text-[#a87b4c] focus:outline-none"
+              />
+              <button type="button" aria-label="Search" className="flex h-9 w-9 items-center justify-center rounded-2xl bg-gradient-to-br from-[#ffd37c] to-[#f6a041] text-[#4b2b19]">
+                <Search className="h-4 w-4" />
+              </button>
+            </label>
+          </form>
+          <div className="hidden flex-col text-xs leading-tight text-[#6f4a2c] sm:flex">
+            <span>Hello, Anita</span>
+            <button className="text-sm font-semibold text-[#4b2b19]">Account</button>
+          </div>
           <button
             onClick={() => toggleDrawer(true)}
-            className="relative flex items-center gap-2 rounded-full bg-[#8a3600] px-4 py-2 text-sm font-semibold text-white shadow-md"
+            className="relative flex items-center gap-2 rounded-2xl border border-[#f1d3a3] px-3 py-2 text-sm font-semibold text-[#4b2b19]"
           >
-            <ShoppingCart className="h-4 w-4" />
-            Cart
+            <ShoppingCart className="h-5 w-5" />
+            <span className="hidden sm:inline">Cart</span>
             {totalQuantity > 0 && (
-              <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#ff7336] text-xs font-bold text-white">
+              <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-gradient-to-r from-[#ffd37c] to-[#f6a041] text-xs font-bold text-[#4b2b19]">
                 {totalQuantity}
               </span>
             )}
           </button>
         </div>
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-3 px-3 pb-3">
+          <div className="flex items-center gap-2 text-xs uppercase tracking-[0.4em] text-[#a87b4c]">
+            <UserRound className="h-4 w-4" /> Support 9 AM – 9 PM
+          </div>
+          <div className="ml-auto hidden items-center gap-2 sm:flex">
+            {navSections.map((item) => (
+              <Link
+                key={item.label}
+                href={item.href}
+                className="rounded-full border border-[#f1d3a3] px-3 py-1 text-xs font-semibold text-[#6f4a2c] transition hover:bg-[#fbe8c5]"
+              >
+                {item.label}
+              </Link>
+            ))}
+          </div>
+        </div>
       </div>
+      {mobileNavOpen && (
+        <div className="bg-[#fff0d9] text-sm text-[#4b2b19] sm:hidden">
+          <nav className="mx-auto flex max-w-6xl flex-wrap gap-3 px-3 py-3">
+            {navSections.map((item) => (
+              <Link key={`mobile-${item.label}`} href={item.href} className="w-full rounded-2xl border border-[#f1d3a3] px-3 py-2 text-left">
+                {item.label}
+              </Link>
+            ))}
+          </nav>
+        </div>
+      )}
     </header>
   );
 }

@@ -35,7 +35,7 @@ export type CartItem = {
   quantity: number;
 };
 
-export type OrderStatus = "pending" | "processing" | "shipped" | "delivered" | "cancelled";
+export type OrderStatus = "pending" | "paid" | "shipped" | "delivered" | "cancelled";
 
 export type Order = {
   id: string;

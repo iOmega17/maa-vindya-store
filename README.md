@@ -5,6 +5,7 @@ Modern-yet-traditional e-commerce experience for Maa Vindhyavasini Flour & Oil L
 ### Feature Map
 
 - **Customer storefront**: Hero storytelling, featured products carousel, variant-aware product cards, nutritional ledger, milling process timeline, testimonials, OTP login preview, address/order history management, and a cart drawer with pin-code validation + Razorpay simulation.
+- **Amazon-inspired chrome**: Dual-layer dark header with delivery picker + search bar, horizontal deal shelves, category tiles, and card-based product grid that mirror marketplace UX expectations.
 - **Shopping cart**: Slide-out drawer with quantity edits, automatic stock checks, saved delivery addresses, pin-code validation, payment mode selection (UPI / Card / Netbanking), and instant confirmation splash that mimics SMS/Email/WhatsApp notifications.
 - **Admin dashboard**: Revenue widgets, low-stock alerts, multi-image inventory uploader, automatic stock deduction messaging, order filters (Pending → Delivered), manual status updates, tracking ID capture, print-ready invoices, and configurable 2FA toggle.
 - **Mobile experience**: Sticky quick-action dock, swipeable sections (hero badges, featured nutrition, process timeline, stories), and tap-friendly OTP/profile forms so handheld shoppers can check out effortlessly.

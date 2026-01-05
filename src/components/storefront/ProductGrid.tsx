@@ -1,32 +1,218 @@
 "use client";
 
+import { useCart } from "@/context/cart-context";
 import { getCatalog } from "@/lib/services/storefrontService";
 import { Product, ProductVariant } from "@/lib/types";
-import { useCart } from "@/context/cart-context";
-import { useState } from "react";
+import { Activity, Compass, SlidersHorizontal, Sparkles, Star } from "lucide-react";
+import Link from "next/link";
+import { useMemo, useState } from "react";
 
 const catalog = getCatalog();
+const categories = ["all", ...new Set(catalog.map((product) => product.category))] as const;
+const badgeFilters = Array.from(new Set(catalog.flatMap((product) => product.badges)));
+
+const priceBounds = catalog.reduce(
+  (bounds, product) => {
+    const lowest = Math.min(...product.variants.map((variant) => variant.price));
+    return {
+      min: Math.min(bounds.min, lowest),
+      max: Math.max(bounds.max, lowest)
+    };
+  },
+  { min: Number.MAX_SAFE_INTEGER, max: 0 }
+);
+
+type CategoryFilter = (typeof categories)[number]; 
+type SortMode = "curated" | "price-asc" | "price-desc";
 
 const stockPills: Record<ProductVariant["stockStatus"], string> = {
-  "in-stock": "bg-[#e0f7cf] text-[#1d7311]",
-  low: "bg-[#fff3cd] text-[#b45f06]",
-  out: "bg-[#ffd5d5] text-[#a8071a]",
+  "in-stock": "bg-[#dfffea] text-[#16623d]",
+  low: "bg-[#fff2d4] text-[#7a4700]",
+  out: "bg-[#ffe0e0] text-[#991b1b]"
 };
 
+const getLowestVariantPrice = (product: Product) => Math.min(...product.variants.map((variant) => variant.price));
+
 export function ProductGrid() {
+  const [category, setCategory] = useState<CategoryFilter>("all");
+  const [priceCap, setPriceCap] = useState(priceBounds.max);
+  const [badgeFocus, setBadgeFocus] = useState<string | null>(null);
+  const [instantDispatch, setInstantDispatch] = useState(false);
+  const [sort, setSort] = useState<SortMode>("curated");
+
+  const filteredProducts = useMemo(() => {
+    let list = catalog;
+    if (category !== "all") {
+      list = list.filter((product) => product.category === category);
+    }
+    list = list.filter((product) => getLowestVariantPrice(product) <= priceCap + 0.001);
+    if (badgeFocus) {
+      list = list.filter((product) => product.badges.includes(badgeFocus));
+    }
+    if (instantDispatch) {
+      list = list.filter((product) => product.variants.some((variant) => variant.stockStatus === "in-stock"));
+    }
+
+    const sorted = [...list];
+    if (sort === "price-asc") {
+      sorted.sort((a, b) => getLowestVariantPrice(a) - getLowestVariantPrice(b));
+    } else if (sort === "price-desc") {
+      sorted.sort((a, b) => getLowestVariantPrice(b) - getLowestVariantPrice(a));
+    } else {
+      sorted.sort((a, b) => Number(b.featured) - Number(a.featured) || a.name.localeCompare(b.name));
+    }
+    return sorted;
+  }, [category, priceCap, badgeFocus, instantDispatch, sort]);
+
+  const activeFilters = [
+    category !== "all" ? `Category: ${category}` : null,
+    badgeFocus ? `Badge: ${badgeFocus}` : null,
+    priceCap < priceBounds.max ? `≤ ₹${priceCap}` : null,
+    instantDispatch ? "Fast dispatch" : null
+  ].filter(Boolean) as string[];
+
+  const clearFilters = () => {
+    setCategory("all");
+    setBadgeFocus(null);
+    setPriceCap(priceBounds.max);
+    setInstantDispatch(false);
+    setSort("curated");
+  };
+
   return (
-    <section id="catalog" className="mt-16 space-y-8">
+    <section id="catalog" className="space-y-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-[#a45a00]">Staple selection</p>
-          <h2 className="font-serif text-3xl text-[#2d1608]">Pick your format & variant</h2>
+          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-[#b65722]">All Sudha staples</p>
+          <h2 className="font-serif text-3xl text-[#0f0b07]">Product explorer • Works like Amazon, feels custom</h2>
         </div>
-        <p className="text-sm text-[#5f4127]">Pricing updates instantly as you toggle packs or litres.</p>
+        <div className="flex items-center gap-2 text-xs text-[#4b2b19]">
+          <Sparkles className="h-4 w-4" aria-hidden="true" />
+          <span>Live filters sync with Supabase admin for merchandising suggestions.</span>
+        </div>
       </div>
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-        {catalog.map((product) => (
-          <ProductCard key={product.id} product={product} />
-        ))}
+
+      <div className="grid gap-6 lg:grid-cols-[280px,1fr]">
+        <aside className="rounded-[34px] border border-[#f1e4d2] bg-white/90 p-5 shadow-[0_25px_70px_rgba(15,11,7,0.08)]">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.5em] text-[#b65722]">
+            <SlidersHorizontal className="h-4 w-4" aria-hidden="true" /> Filters
+          </div>
+
+          <div className="mt-5 space-y-6 text-sm text-[#4b2b19]">
+            <div>
+              <p className="text-[11px] uppercase tracking-[0.4em] text-[#b65722]">Category lanes</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {categories.map((option) => (
+                  <button
+                    key={option}
+                    onClick={() => setCategory(option)}
+                    className={`rounded-full px-4 py-2 text-xs font-semibold uppercase tracking-[0.3em] ${
+                      category === option ? "bg-[#0f0b07] text-[#ffecd0]" : "bg-[#fdf2da] text-[#b65722]"
+                    }`}
+                  >
+                    {option === "all" ? "All" : option}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between text-[11px] uppercase tracking-[0.3em] text-[#b65722]">
+                <span>Price ceiling</span>
+                <span>₹{priceCap}</span>
+              </div>
+              <input
+                type="range"
+                min={priceBounds.min}
+                max={priceBounds.max}
+                value={priceCap}
+                onChange={(event) => setPriceCap(Number(event.target.value))}
+                className="mt-3 w-full accent-[#b65722]"
+              />
+              <p className="mt-1 text-xs text-[#907264]">Slide to include only variants beneath this price.</p>
+            </div>
+
+            <div>
+              <p className="text-[11px] uppercase tracking-[0.3em] text-[#b65722]">Badge focus</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {badgeFilters.map((badge) => (
+                  <button
+                    key={badge}
+                    onClick={() => setBadgeFocus(badgeFocus === badge ? null : badge)}
+                    className={`rounded-full px-4 py-2 text-xs font-semibold uppercase tracking-[0.3em] ${
+                      badgeFocus === badge ? "bg-[#0f0b07] text-[#ffecd0]" : "bg-[#fdf2da] text-[#b65722]"
+                    }`}
+                  >
+                    {badge}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="flex items-center justify-between rounded-2xl border border-[#f1e4d2] bg-white/70 px-3 py-2 text-xs font-semibold uppercase tracking-[0.3em] text-[#4b2b19]">
+                <span>Fast dispatch</span>
+                <button
+                  type="button"
+                  aria-pressed={instantDispatch}
+                  onClick={() => setInstantDispatch((state) => !state)}
+                  className={`h-6 w-11 rounded-full border border-[#b65722] p-0.5 ${instantDispatch ? "bg-[#b65722]" : "bg-transparent"}`}
+                >
+                  <span className={`block h-4 w-4 rounded-full bg-white transition ${instantDispatch ? "translate-x-5" : "translate-x-0"}`} />
+                </button>
+              </label>
+              <p className="mt-1 text-xs text-[#907264]">Only show variants we can ship same-day.</p>
+            </div>
+
+            <div>
+              <p className="text-[11px] uppercase tracking-[0.3em] text-[#b65722]">Sort ritual</p>
+              <div className="mt-3 grid gap-2">
+                {[
+                  { label: "Curated", value: "curated" },
+                  { label: "Price ↑", value: "price-asc" },
+                  { label: "Price ↓", value: "price-desc" }
+                ].map((option) => (
+                  <button
+                    key={option.value}
+                    onClick={() => setSort(option.value as SortMode)}
+                    className={`flex items-center justify-between rounded-2xl border px-3 py-2 text-xs font-semibold ${
+                      sort === option.value ? "border-[#0f0b07] bg-[#0f0b07] text-[#ffecd0]" : "border-[#f1e4d2] bg-[#fffaf3] text-[#4b2b19]"
+                    }`}
+                  >
+                    <span>{option.label}</span>
+                    {option.value === "curated" && <Compass className="h-4 w-4" />}
+                    {option.value === "price-asc" && <Activity className="h-4 w-4" />}
+                    {option.value === "price-desc" && <Activity className="h-4 w-4 rotate-180" />}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <button onClick={clearFilters} className="w-full rounded-full border border-[#0f0b07] px-4 py-2 text-xs font-semibold text-[#0f0b07]">
+              Reset filters
+            </button>
+          </div>
+        </aside>
+
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center gap-2 rounded-[30px] border border-[#f1e4d2] bg-white/80 px-4 py-3 text-xs text-[#4b2b19]">
+            {activeFilters.length ? (
+              activeFilters.map((filter) => (
+                <span key={filter} className="inline-flex items-center gap-2 rounded-full bg-[#fdf2da] px-3 py-1">
+                  {filter}
+                </span>
+              ))
+            ) : (
+              <span className="flex items-center gap-2"><Sparkles className="h-4 w-4" /> All filters relaxed. Showing curated order.</span>
+            )}
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            {filteredProducts.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        </div>
       </div>
     </section>
   );
@@ -39,71 +225,95 @@ type ProductCardProps = {
 function ProductCard({ product }: ProductCardProps) {
   const { addItem } = useCart();
   const [variant, setVariant] = useState(product.variants[0]);
+  const rating = useMemo(() => 4 + ((product.id.length + product.category.length) % 2 === 0 ? 0.4 : 0.1), [product]);
+  const reviewCount = useMemo(() => 120 + product.name.length * 11, [product]);
 
   const handleAdd = () => {
     addItem({ productId: product.id, variantId: variant.id, quantity: 1 });
   };
 
   return (
-    <article className="flex h-full flex-col rounded-[28px] border border-[#ffe0a3] bg-white p-6 shadow-sm">
-      <div className="flex items-center gap-2 text-xs uppercase text-[#c25400]">
+    <article className="relative overflow-hidden rounded-[30px] border border-[#f1e4d2] bg-white/90 p-5 shadow-[0_20px_60px_rgba(15,11,7,0.08)]">
+      <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#ffbd59] via-[#d387fa] to-[#ffa8a6]" />
+      <div className="flex flex-wrap items-center gap-2 text-[10px] uppercase tracking-[0.5em] text-[#b65722]">
         <span>{product.category}</span>
-        <span className="h-1 w-1 rounded-full bg-[#c25400]" />
+        <span className="h-1 w-1 rounded-full bg-[#b65722]/40" />
         <span>{product.heroCopy}</span>
       </div>
-      <h3 className="mt-2 font-serif text-2xl text-[#2d1608]">{product.name}</h3>
-      <p className="mt-2 text-sm text-[#5f4127]">{product.shortDescription}</p>
-      <div className="mt-4 flex flex-wrap gap-2 text-xs text-[#8a3600]">
-        {product.badges.map((badge) => (
-          <span key={badge} className="rounded-full border border-[#f2c489] px-3 py-1">
+      <h3 className="mt-3 font-serif text-[1.55rem] text-[#0f0b07]">{product.name}</h3>
+      <p className="text-sm text-[#4b2b19]">{product.shortDescription}</p>
+      <div className="mt-3 flex flex-wrap gap-2 text-[11px] font-semibold text-[#4b2b19]">
+        {product.badges.slice(0, 3).map((badge) => (
+          <span key={badge} className="rounded-full bg-[#fdf2da] px-3 py-1 text-[#b65722]">
             {badge}
           </span>
         ))}
       </div>
-      <div className="mt-5 space-y-3">
-        <p className="text-xs font-semibold text-[#7a5a36]">Select a pack size</p>
-        <div className="grid grid-cols-2 gap-2">
-          {product.variants.map((option) => (
-            <button
-              key={option.id}
-              className={`rounded-2xl border px-3 py-2 text-left text-sm ${option.id === variant.id ? "border-[#8a3600] bg-[#fff1cf]" : "border-[#f6ddba] bg-[#fffaf2]"}`}
-              onClick={() => setVariant(option)}
-            >
-              <p className="font-semibold text-[#2d1608]">{option.label}</p>
-              <p className="text-xs text-[#7a5a36]">₹{option.price}</p>
-              <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${stockPills[option.stockStatus]}`}>
-                {option.stockStatus === "in-stock" ? "In Stock" : option.stockStatus === "low" ? "Low Stock" : "Out of Stock"}
-              </span>
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="mt-5 rounded-2xl bg-[#fff7eb] p-4 text-sm text-[#5f4127]">
-        <p className="text-xs font-semibold uppercase tracking-wide text-[#c25400]">Nutritional story</p>
-        <ul className="mt-2 grid grid-cols-2 gap-2 text-sm">
-          {product.nutritionalFacts.slice(0, 2).map((fact) => (
-            <li key={fact.label}>
-              <span className="text-[#7a5a36]">{fact.label}</span>
-              <p className="font-semibold text-[#2d1608]">{fact.value}</p>
-            </li>
-          ))}
-        </ul>
-      </div>
-      <div className="mt-6 flex flex-col gap-3 pt-4">
-        <div className="flex items-baseline justify-between">
-          <div>
-            <p className="text-xs text-[#7a5a36]">You pay</p>
-            <p className="text-2xl font-bold text-[#2d1608]">₹{variant.price}</p>
+
+      <div className="mt-4 grid gap-4 md:grid-cols-[1.1fr,0.9fr]">
+        <div className="rounded-3xl bg-gradient-to-br from-[#fff5e7] via-[#ffe7d6] to-[#ffd1ef] p-4 text-xs text-[#4b2b19]">
+          <p className="text-[10px] uppercase tracking-[0.4em] text-[#b65722]">Ritual snapshot</p>
+          <p className="mt-2 text-sm font-semibold text-[#0f0b07]">{product.heroCopy}</p>
+          <p className="mt-1 text-xs">Storage: {product.storageTips}</p>
+          <div className="mt-3 flex items-center gap-2 text-sm text-[#b65722]">
+            <Star className="h-4 w-4 fill-[#ffbd59] text-[#ffbd59]" />
+            <span>{rating.toFixed(1)}</span>
+            <span className="text-xs text-[#907264]">({reviewCount}+ notes)</span>
           </div>
-          <p className="text-xs text-[#7a5a36]">Storage: {product.storageTips}</p>
         </div>
-        <button
-          disabled={variant.stockStatus === "out"}
-          onClick={handleAdd}
-          className="rounded-full bg-[#8a3600] px-6 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-[#d5b7a7]"
-        >
-          Add {variant.label}
-        </button>
+
+        <div>
+          <p className="text-[10px] uppercase tracking-[0.3em] text-[#b65722]">Pack selector</p>
+          <div className="mt-2 space-y-2">
+            {product.variants.map((option) => (
+              <button
+                key={option.id}
+                onClick={() => setVariant(option)}
+                className={`w-full rounded-2xl border px-3 py-2 text-left text-sm ${
+                  variant.id === option.id ? "border-[#0f0b07] bg-[#0f0b07] text-[#ffecd0]" : "border-[#f1e4d2] bg-[#fffaf3] text-[#4b2b19]"
+                }`}
+              >
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold">{option.label}</span>
+                  <span>₹{option.price}</span>
+                </div>
+                <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${stockPills[option.stockStatus]}`}>
+                  {option.stockStatus === "in-stock" ? "Ready" : option.stockStatus === "low" ? "Low" : "Waitlist"}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#f1e4d2] pt-4 text-sm text-[#4b2b19]">
+        <div>
+          <p className="text-xs uppercase tracking-[0.3em] text-[#b65722]">Current pack</p>
+          <p className="text-2xl font-semibold text-[#0f0b07]">₹{variant.price}</p>
+          <p className="text-xs text-[#907264]">Dispatch in under 12 hrs.</p>
+        </div>
+        <div className="flex flex-col gap-2">
+          <button
+            onClick={handleAdd}
+            disabled={variant.stockStatus === "out"}
+            className="rounded-full bg-[#0f0b07] px-5 py-2 text-sm font-semibold text-[#ffecd0] disabled:cursor-not-allowed disabled:bg-[#3f352d]"
+          >
+            Add to ritual bag
+          </button>
+          <button
+            onClick={handleAdd}
+            disabled={variant.stockStatus === "out"}
+            className="rounded-full border border-[#0f0b07] px-5 py-2 text-sm font-semibold text-[#0f0b07] disabled:cursor-not-allowed disabled:border-[#3f352d] disabled:text-[#3f352d]"
+          >
+            Quick checkout
+          </button>
+          <Link
+            href={`/products/${product.id}`}
+            className="text-center text-xs font-semibold text-[#b65722] underline-offset-4 hover:underline"
+          >
+            View full product page
+          </Link>
+        </div>
       </div>
     </article>
   );

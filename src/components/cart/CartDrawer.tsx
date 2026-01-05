@@ -1,10 +1,11 @@
 "use client";
 
 import { useCart } from "@/context/cart-context";
+import { useAuth } from "@/context/auth-context";
 import { simulateRazorpayOrder, simulateStockReservation, validatePinCode } from "@/lib/services/storefrontService";
 import { CartItem } from "@/lib/types";
 import { CheckCircle, Minus, Plus, Trash2, X } from "lucide-react";
-import { Dispatch, FormEvent, SetStateAction, useMemo, useState } from "react";
+import { Dispatch, FormEvent, SetStateAction, useEffect, useMemo, useState } from "react";
 
 const defaultAddresses = [
   {
@@ -23,20 +24,35 @@ const defaultAddresses = [
 
 type Step = "cart" | "checkout" | "confirmation";
 
+type OrderReference = {
+  orderId: string;
+  paymentReference: string;
+  databaseOrderId?: string;
+};
+
 export function CartDrawer() {
   const { items, subtotal, totalQuantity, isOpen, toggleDrawer, updateQuantity, removeItem, clearCart } = useCart();
+  const { user, accessToken } = useAuth();
   const [step, setStep] = useState<Step>("cart");
   const [pinCode, setPinCode] = useState("211002");
   const [paymentMode, setPaymentMode] = useState<"upi" | "card" | "netbanking">("upi");
   const [addressId, setAddressId] = useState(defaultAddresses[0].id);
   const [customerName, setCustomerName] = useState("Anita Sharma");
+  const [email, setEmail] = useState("anita@mvfoods.test");
   const [phone, setPhone] = useState("9876543210");
   const [notes, setNotes] = useState("");
   const [lastOrderNote, setLastOrderNote] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [orderReference, setOrderReference] = useState<{ orderId: string; paymentReference: string } | null>(null);
+  const [orderReference, setOrderReference] = useState<OrderReference | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const selectedAddress = useMemo(() => defaultAddresses.find((addr) => addr.id === addressId), [addressId]);
+
+  useEffect(() => {
+    if (user?.email) {
+      setEmail(user.email);
+    }
+  }, [user]);
 
   const closeDrawer = () => {
     toggleDrawer(false);
@@ -47,6 +63,11 @@ export function CartDrawer() {
   };
 
   const handleCheckoutGate = () => {
+    if (!user) {
+      setError("Please sign in via OTP or Google to continue to checkout.");
+      return;
+    }
+
     setError(null);
     const bareItems: CartItem[] = items.map((item) => ({
       productId: item.productId,
@@ -60,8 +81,14 @@ export function CartDrawer() {
     setStep("checkout");
   };
 
-  const handlePayment = (event: FormEvent) => {
+  const handlePayment = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (isSubmitting) return;
+    if (!user) {
+      setError("Please sign in to continue to payment.");
+      return;
+    }
+
     setError(null);
 
     if (!pinCode || !validatePinCode(pinCode)) {
@@ -69,25 +96,71 @@ export function CartDrawer() {
       return;
     }
 
-    if (selectedAddress && selectedAddress.pinCode !== pinCode) {
+    if (!selectedAddress) {
+      setError("Please pick a delivery address.");
+      return;
+    }
+
+    if (selectedAddress.pinCode !== pinCode) {
       setError("Pin code mismatch between address and delivery selection.");
       return;
     }
 
     try {
+      setIsSubmitting(true);
       const receipt = simulateRazorpayOrder({
         amount: subtotal,
         customerName,
         pinCode,
         mode: paymentMode,
       });
-      setOrderReference(receipt);
+
+      const response = await fetch("/api/orders", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
+        body: JSON.stringify({
+          customerName,
+          email: user.email ?? email,
+          phone,
+          pinCode,
+          paymentMode,
+          subtotal,
+          notes,
+          addressSummary: selectedAddress.value,
+          addressLabel: selectedAddress.label,
+          razorpayOrderId: receipt.orderId,
+          paymentReference: receipt.paymentReference,
+          items: items.map((item) => ({
+            productId: item.productId,
+            variantId: item.variantId,
+            quantity: item.quantity,
+          })),
+        }),
+      });
+
+      if (!response.ok) {
+        const message = await response.text();
+        throw new Error(message || "Unable to sync order with Supabase.");
+      }
+
+      const payload = (await response.json().catch(() => ({}))) as { order?: { id: string } };
+
+      setOrderReference({
+        orderId: receipt.orderId,
+        paymentReference: receipt.paymentReference,
+        databaseOrderId: payload.order?.id,
+      });
       clearCart();
       setLastOrderNote(notes);
       setNotes("");
       setStep("confirmation");
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Payment failed. Try again.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -132,10 +205,13 @@ export function CartDrawer() {
               setPaymentMode={setPaymentMode}
               phone={phone}
               setPhone={setPhone}
+              email={email}
+              setEmail={setEmail}
               customerName={customerName}
               setCustomerName={setCustomerName}
               notes={notes}
               handleSubmit={handlePayment}
+              isAuthed={Boolean(user)}
             />
           )}
           {step === "confirmation" && orderReference && (
@@ -161,9 +237,10 @@ export function CartDrawer() {
             <button
               form="checkout-form"
               type="submit"
-              className="w-full rounded-full bg-[#ff7b37] py-3 text-sm font-semibold text-white"
+              disabled={isSubmitting}
+              className="w-full rounded-full bg-[#ff7b37] py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-[#d2a17c]"
             >
-              Pay Securely with Razorpay
+              {isSubmitting ? "Processing payment..." : "Pay Securely with Razorpay"}
             </button>
           )}
           {step === "confirmation" && (
@@ -268,10 +345,13 @@ type CheckoutFormProps = {
   setPaymentMode: Dispatch<SetStateAction<"upi" | "card" | "netbanking">>;
   phone: string;
   setPhone: Dispatch<SetStateAction<string>>;
+  email: string;
+  setEmail: Dispatch<SetStateAction<string>>;
   customerName: string;
   setCustomerName: Dispatch<SetStateAction<string>>;
   notes: string;
-  handleSubmit: (event: FormEvent) => void;
+  handleSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  isAuthed: boolean;
 };
 
 function CheckoutForm(props: CheckoutFormProps) {
@@ -285,10 +365,13 @@ function CheckoutForm(props: CheckoutFormProps) {
     setPaymentMode,
     phone,
     setPhone,
+    email,
+    setEmail,
     customerName,
     setCustomerName,
     notes,
     handleSubmit,
+    isAuthed,
   } = props;
 
   return (
@@ -304,6 +387,23 @@ function CheckoutForm(props: CheckoutFormProps) {
           className="mt-1 w-full rounded-2xl border border-[#f2d6a2] bg-[#fffdf8] p-3 text-sm"
           required
         />
+      </div>
+      <div>
+        <label className="text-xs font-semibold text-[#7a5a36]" htmlFor="customer-email">
+          Email ID
+        </label>
+        <input
+          id="customer-email"
+          type="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          className={`mt-1 w-full rounded-2xl border border-[#f2d6a2] p-3 text-sm ${isAuthed ? "bg-[#fcedd7]" : "bg-[#fffdf8]"}`}
+          required
+          readOnly={isAuthed}
+        />
+        <p className="mt-1 text-xs text-[#a6784b]">
+          {isAuthed ? "Signed-in email is locked for invoices." : "Invoices and status alerts go to this inbox."}
+        </p>
       </div>
       <div>
         <label className="text-xs font-semibold text-[#7a5a36]" htmlFor="phone">
@@ -386,7 +486,7 @@ function CheckoutForm(props: CheckoutFormProps) {
 }
 
 type ConfirmationPanelProps = {
-  reference: { orderId: string; paymentReference: string };
+  reference: OrderReference;
   note: string;
   proceedToStorefront: () => void;
 };
@@ -403,6 +503,9 @@ function ConfirmationPanel({ reference, note, proceedToStorefront }: Confirmatio
       </div>
       <div className="rounded-2xl bg-[#fff3dd] p-4 text-sm text-[#7a5a36]">
         <p>Order ID: <span className="font-semibold">{reference.orderId}</span></p>
+        {reference.databaseOrderId && (
+          <p className="text-xs text-[#7a5a36]">Supabase ID: <span className="font-semibold">{reference.databaseOrderId}</span></p>
+        )}
         {note && <p className="mt-1">Kitchen note: {note}</p>}
         <p className="mt-1 text-xs text-[#c15a00]">Tip: Share courier tracking with family via WhatsApp straight from the Orders tab.</p>
       </div>
