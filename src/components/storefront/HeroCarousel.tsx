@@ -7,16 +7,22 @@ const highlightCards = [
   {
     label: "Soft rotis in 90s",
     detail: "Stone-ground Sharbati atta with recipe cards.",
+    description:
+      "Our Sharbati atta is milled gently to preserve texture and aroma. Each pack includes simple recipe cards for 90-second rotis — perfect for busy mornings.",
     href: "#catalog"
   },
   {
     label: "Glow oils",
     detail: "Cold-pressed mustard & sesame for everyday tadkas.",
+    description:
+      "Small-batch cold-pressed oils retain natural nutrients and a bright, fresh flavour. Use for tadka, finishing, or light dressings for an everyday glow.",
     href: "#deals-oils"
   },
   {
     label: "Spice jars",
     detail: "Hand-roasted garam masala blends in small batches.",
+    description:
+      "Artisan-roasted blends designed to lift everyday meals. Each jar is roasted to order and sealed for freshness — great for gifting and weekly cooking.",
     href: "#catalog"
   }
 ];
@@ -33,7 +39,7 @@ export function HeroCarousel() {
   useEffect(() => {
     const interval = setInterval(() => {
       setActiveCard((prev) => (prev + 1) % highlightCards.length);
-    }, 5000);
+    }, 2000);
     return () => clearInterval(interval);
   }, []);
 
@@ -67,26 +73,54 @@ export function HeroCarousel() {
         </div>
         <div className="space-y-4 rounded-[28px] bg-gradient-to-br from-[#fff1d6] via-[#ffe3bb] to-[#ffd590] p-5">
           <p className="text-xs font-semibold uppercase tracking-[0.4em] text-[#a75d1b]">Quick picks</p>
-          <div className="space-y-3">
+          <div className="grid gap-3 grid-cols-1 md:grid-cols-3">
             {highlightCards.map((card, index) => (
-              <button
+              <div
                 key={card.label}
-                onClick={() => setActiveCard(index)}
-                className={`w-full rounded-2xl border px-4 py-3 text-left transition ${
-                  index === activeCard ? "border-[#a75d1b] bg-white" : "border-transparent bg-white/60"
+                role="button"
+                tabIndex={0}
+                onClick={() => {
+                  if (index === activeCard) {
+                    // second click navigates
+                    try {
+                      if (card.href?.startsWith("#")) {
+                        window.location.hash = card.href;
+                      } else if (card.href) {
+                        window.location.href = card.href;
+                      }
+                    } catch (e) {
+                      // ignore
+                    }
+                  } else {
+                    setActiveCard(index);
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    if (index === activeCard) {
+                      if (card.href?.startsWith("#")) window.location.hash = card.href;
+                      else if (card.href) window.location.href = card.href;
+                    } else {
+                      setActiveCard(index);
+                    }
+                  }
+                }}
+                className={`flex h-full flex-col justify-between rounded-2xl border p-4 text-left transition-all focus:outline-none focus:ring-2 ${
+                  index === activeCard ? "border-[#a75d1b] bg-white scale-102 shadow-lg" : "border-transparent bg-white/60 hover:bg-white/80"
                 }`}
               >
-                <p className="text-sm font-semibold text-[#3e2310]">{card.label}</p>
-                <p className="text-xs text-[#6f4a2c]">{card.detail}</p>
-              </button>
+                <div>
+                  <p className="text-sm font-semibold text-[#3e2310]">{card.label}</p>
+                  <p className="mt-1 text-xs text-[#6f4a2c]">{card.detail}</p>
+                  {index === activeCard && (
+                    <p className="mt-3 text-xs text-[#5f4127]">{card.description}</p>
+                  )}
+                </div>
+                <div className="mt-3 text-xs text-[#8a5a2a]">{index === activeCard ? "Click again to open" : "Click to preview"}</div>
+              </div>
             ))}
           </div>
-          <Link
-            href={highlightCards[activeCard].href}
-            className="inline-flex w-full items-center justify-center rounded-full border border-[#3e2310] px-6 py-3 text-sm font-semibold text-[#3e2310]"
-          >
-            Go to {highlightCards[activeCard].label.toLowerCase()}
-          </Link>
         </div>
       </div>
     </section>
